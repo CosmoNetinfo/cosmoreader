@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.0.1-blue?style=flat-square" alt="Version"/>
+  <img src="https://img.shields.io/badge/version-2.0.2-blue?style=flat-square" alt="Version"/>
   <img src="https://img.shields.io/badge/flutter-3.41.7-02569B?style=flat-square&logo=flutter" alt="Flutter"/>
   <img src="https://img.shields.io/badge/platform-Android%20%7C%20Windows-brightgreen?style=flat-square" alt="Platform"/>
   <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License"/>
@@ -84,8 +84,8 @@ Il progetto usa **GitHub Actions** per compilare e rilasciare automaticamente.
 La pipeline si attiva creando un tag:
 
 ```bash
-git tag v2.0.1
-git push origin v2.0.1
+git tag v2.0.2
+git push origin v2.0.2
 ```
 
 Il workflow `.github/workflows/build.yml` produce:
