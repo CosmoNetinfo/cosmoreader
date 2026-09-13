@@ -1,7 +1,8 @@
+
 # CosmoNet Reader
 
 <p align="center">
-  <img src="assets/icon.png" alt="CosmoNet Reader" width="120" height="120" style="border-radius: 24px"/>
+  <img width="345" height="315" alt="Logo Cosmonet_reader" src="https://github.com/user-attachments/assets/53e117ad-ac1d-43ec-8364-abd9b6949759" />
 </p>
 
 <p align="center">
