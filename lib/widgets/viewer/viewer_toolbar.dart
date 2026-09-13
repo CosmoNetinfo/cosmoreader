@@ -11,6 +11,8 @@ class ViewerToolbar extends StatelessWidget {
   final VoidCallback onAnnotations;
   final VoidCallback onOutline;
   final VoidCallback onInfo;
+  final VoidCallback onZoomIn;
+  final VoidCallback onZoomOut;
 
   const ViewerToolbar({
     super.key,
@@ -21,6 +23,8 @@ class ViewerToolbar extends StatelessWidget {
     required this.onAnnotations,
     required this.onOutline,
     required this.onInfo,
+    required this.onZoomIn,
+    required this.onZoomOut,
   });
 
   @override
@@ -69,6 +73,17 @@ class ViewerToolbar extends StatelessWidget {
                       ],
                     ),
                   ),
+                  IconButton(
+                    icon: const Icon(Icons.zoom_out_rounded, color: CosmonetColors.textSecondary),
+                    onPressed: onZoomOut,
+                    tooltip: 'Zoom Out',
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.zoom_in_rounded, color: CosmonetColors.textSecondary),
+                    onPressed: onZoomIn,
+                    tooltip: 'Zoom In',
+                  ),
+                  const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.search_rounded, color: CosmonetColors.textSecondary),
                     onPressed: onSearch,

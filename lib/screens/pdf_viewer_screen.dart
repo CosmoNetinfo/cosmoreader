@@ -115,6 +115,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   }
 
   void _startHideTimer() {
+    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) return;
     _cancelHideTimer();
     _hideTimer = Timer(const Duration(seconds: 4), () {
       if (mounted && _showUI && !_isSearchActive && !_isAnnotationMode) {
@@ -128,6 +129,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   }
 
   void _toggleUI() {
+    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) return;
     if (_isSearchActive || _isAnnotationMode) return;
     setState(() {
       _showUI = !_showUI;
@@ -227,7 +229,8 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
           SearchIntent: CallbackAction<SearchIntent>(onInvoke: (intent) { setState(() { _isSearchActive = true; _showUI = false; }); return null; }),
           EscapeIntent: CallbackAction<EscapeIntent>(onInvoke: (intent) { setState(() { _isSearchActive = false; _showUI = true; }); return null; }),
           BookmarkIntent: CallbackAction<BookmarkIntent>(onInvoke: (intent) { _addBookmark(); return null; }),
-          // Zoom handling would go here, but pdfrx handles basic zooming natively. We can leave it for now or implement matrix changes.
+          ZoomInIntent: CallbackAction<ZoomInIntent>(onInvoke: (intent) { _pdfController.zoomUp(); return null; }),
+          ZoomOutIntent: CallbackAction<ZoomOutIntent>(onInvoke: (intent) { _pdfController.zoomDown(); return null; }),
         },
         child: Focus(
           autofocus: true,
@@ -368,6 +371,8 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                   );
                 }
               },
+              onZoomIn: () => _pdfController.zoomUp(),
+              onZoomOut: () => _pdfController.zoomDown(),
             ),
           ),
 
