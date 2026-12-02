@@ -1,16 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import '../../theme/cosmonet_colors.dart';
-import '../../theme/text_styles.dart';
 
 class SearchBarOverlay extends StatefulWidget {
-  final Function(String) onSearch;
-  final VoidCallback onClose;
-  final VoidCallback onNext;
-  final VoidCallback onPrevious;
-  final int currentMatch;
-  final int totalMatches;
-
+  final ValueChanged<String> onSearch;
+  final VoidCallback onClose, onNext, onPrevious;
+  final int currentMatch, totalMatches;
+  final bool searching;
+  final String message;
   const SearchBarOverlay({
     super.key,
     required this.onSearch,
@@ -19,105 +15,72 @@ class SearchBarOverlay extends StatefulWidget {
     required this.onPrevious,
     this.currentMatch = 0,
     this.totalMatches = 0,
+    this.searching = false,
+    this.message = '',
   });
-
   @override
   State<SearchBarOverlay> createState() => _SearchBarOverlayState();
 }
 
 class _SearchBarOverlayState extends State<SearchBarOverlay> {
-  final TextEditingController _controller = TextEditingController();
-  final FocusNode _focusNode = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _focusNode.requestFocus();
-    });
-  }
-
+  final _input = TextEditingController();
   @override
   void dispose() {
-    _controller.dispose();
-    _focusNode.dispose();
+    _input.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: CosmonetColors.bgElevated,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
-        border: Border.all(color: CosmonetColors.divider, width: 1),
-      ),
-      child: Row(
+  Widget build(BuildContext context) => Material(
+    color: CosmonetColors.bgSecondary,
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            icon: const Icon(Icons.close, color: CosmonetColors.textSecondary, size: 20),
-            onPressed: widget.onClose,
-            visualDensity: VisualDensity.compact,
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: TextField(
-              controller: _controller,
-              focusNode: _focusNode,
-              style: CosmonetTextStyles.bodyLarge,
-              cursorColor: CosmonetColors.accentBlue,
-              decoration: InputDecoration(
-                hintText: 'Cerca nel documento...',
-                hintStyle: CosmonetTextStyles.bodyMedium.copyWith(color: CosmonetColors.textDisabled),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          TextField(
+            controller: _input,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Cerca nel PDF',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                tooltip: 'Chiudi ricerca',
+                icon: const Icon(Icons.close),
+                onPressed: widget.onClose,
               ),
-              onChanged: widget.onSearch,
-              onSubmitted: (_) {
-                if (widget.totalMatches > 0) {
-                  widget.onNext();
-                }
-              },
             ),
+            onChanged: widget.onSearch,
+            onSubmitted: (_) {
+              if (widget.totalMatches > 0) widget.onNext();
+            },
           ),
-          if (widget.totalMatches > 0)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              margin: const EdgeInsets.only(right: 8),
-              decoration: BoxDecoration(
-                color: CosmonetColors.accentCyan.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                '${widget.currentMatch}/${widget.totalMatches}',
-                style: CosmonetTextStyles.labelSmall.copyWith(
-                  color: CosmonetColors.accentCyan,
-                  fontWeight: FontWeight.bold,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.searching
+                      ? 'Ricerca in corso…'
+                      : '${widget.currentMatch} / ${widget.totalMatches} risultati',
                 ),
               ),
-            ),
-          IconButton(
-            icon: const Icon(Icons.keyboard_arrow_up, color: CosmonetColors.textSecondary),
-            onPressed: widget.totalMatches > 0 ? widget.onPrevious : null,
-            visualDensity: VisualDensity.compact,
+              IconButton(
+                tooltip: 'Risultato precedente',
+                onPressed: widget.totalMatches > 0 ? widget.onPrevious : null,
+                icon: const Icon(Icons.keyboard_arrow_up),
+              ),
+              IconButton(
+                tooltip: 'Risultato successivo',
+                onPressed: widget.totalMatches > 0 ? widget.onNext : null,
+                icon: const Icon(Icons.keyboard_arrow_down),
+              ),
+            ],
           ),
-          IconButton(
-            icon: const Icon(Icons.keyboard_arrow_down, color: CosmonetColors.textSecondary),
-            onPressed: widget.totalMatches > 0 ? widget.onNext : null,
-            visualDensity: VisualDensity.compact,
-          ),
+          if (widget.searching) const LinearProgressIndicator(),
+          if (widget.message.isNotEmpty)
+            Text(widget.message, style: const TextStyle(fontSize: 12)),
         ],
       ),
-    ).animate().slideY(begin: -0.5, end: 0, duration: 300.ms, curve: Curves.easeOutCubic).fadeIn();
-  }
+    ),
+  );
 }

@@ -7,99 +7,84 @@ class RecentFileCard extends StatelessWidget {
   final RecentFile file;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  const RecentFileCard(
+      {super.key,
+      required this.file,
+      required this.onTap,
+      required this.onDelete});
 
-  const RecentFileCard({
-    super.key,
-    required this.file,
-    required this.onTap,
-    required this.onDelete,
-  });
-
-  String _formatTimeAgo(DateTime dateTime) {
-    final diff = DateTime.now().difference(dateTime);
-    if (diff.inMinutes < 1) return 'Adesso';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} min fa';
-    if (diff.inHours < 24) return '${diff.inHours} ore fa';
-    return '${diff.inDays} giorni fa';
+  String get _opened {
+    final diff = DateTime.now().difference(file.lastOpened);
+    if (diff.inMinutes < 1) return 'Appena aperto';
+    if (diff.inHours < 1) return '${diff.inMinutes} min fa';
+    if (diff.inDays < 1) return '${diff.inHours} ore fa';
+    if (diff.inDays == 1) return 'Ieri';
+    return '${file.lastOpened.day.toString().padLeft(2, '0')}/${file.lastOpened.month.toString().padLeft(2, '0')}/${file.lastOpened.year}';
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Dismissible(
-      key: Key(file.path),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => onDelete(),
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: CosmonetColors.error,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Icon(Icons.delete, color: Colors.white),
-      ),
-      child: Card(
-        margin: const EdgeInsets.symmetric(vertical: 8),
+  Widget build(BuildContext context) => Material(
+        color: CosmonetColors.bgSecondary,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: CosmonetColors.divider)),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.picture_as_pdf, color: CosmonetColors.error, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        file.name,
-                        style: CosmonetTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.bold),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Text(
-                      _formatTimeAgo(file.lastOpened),
-                      style: CosmonetTextStyles.labelSmall,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${file.path} • ${file.fileSize.toStringAsFixed(1)} MB',
-                  style: CosmonetTextStyles.labelSmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: file.progress,
+            onTap: onTap,
+            child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                                color: CosmonetColors.bgSurface,
+                                borderRadius: BorderRadius.circular(10)),
+                            child: const Icon(Icons.description_outlined,
+                                color: CosmonetColors.accentCyan, size: 26)),
+                        const Spacer(),
+                        PopupMenuButton<String>(
+                            tooltip: 'Azioni per ${file.name}',
+                            onSelected: (_) => onDelete(),
+                            itemBuilder: (_) => [
+                                  const PopupMenuItem(
+                                      value: 'remove',
+                                      child: Text('Rimuovi dai recenti'))
+                                ]),
+                      ]),
+                      const SizedBox(height: 18),
+                      Tooltip(
+                          message: file.path,
+                          child: Text(file.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: CosmonetTextStyles.bodyLarge
+                                  .copyWith(fontWeight: FontWeight.w600))),
+                      const SizedBox(height: 6),
+                      Text('PDF · ${file.fileSize.toStringAsFixed(1)} MB',
+                          style: CosmonetTextStyles.labelSmall),
+                      const SizedBox(height: 24),
+                      LinearProgressIndicator(
+                          value: file.progress.clamp(0, 1),
+                          minHeight: 4,
+                          borderRadius: BorderRadius.circular(4),
                           backgroundColor: CosmonetColors.bgSurface,
-                          valueColor: const AlwaysStoppedAnimation<Color>(CosmonetColors.accentBlue),
-                          minHeight: 6,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      'Pag. ${file.currentPage} / ${file.totalPages}',
-                      style: CosmonetTextStyles.codeStyle.copyWith(
-                        color: CosmonetColors.textSecondary,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+                          color: CosmonetColors.accentBlue),
+                      const SizedBox(height: 10),
+                      Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 16,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                                file.totalPages > 0
+                                    ? 'Pagina ${file.currentPage} di ${file.totalPages}'
+                                    : 'Da iniziare',
+                                style: CosmonetTextStyles.labelSmall),
+                            Text(_opened, style: CosmonetTextStyles.labelSmall),
+                          ]),
+                    ]))),
+      );
 }

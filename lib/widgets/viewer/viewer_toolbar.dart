@@ -1,19 +1,23 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../theme/cosmonet_colors.dart';
 import '../../theme/text_styles.dart';
 
 class ViewerToolbar extends StatelessWidget {
   final String fileName;
-  final VoidCallback onBack;
-  final VoidCallback onSearch;
-  final VoidCallback onBookmark;
-  final VoidCallback onAnnotations;
-  final VoidCallback onOutline;
-  final VoidCallback onInfo;
-  final VoidCallback onZoomIn;
-  final VoidCallback onZoomOut;
-
+  final VoidCallback? onPrint,
+      onExport,
+      onFullscreen,
+      onViewMode,
+      onManageAnnotations,
+      onOpen;
+  final VoidCallback onBack,
+      onSearch,
+      onBookmark,
+      onAnnotations,
+      onOutline,
+      onInfo,
+      onZoomIn,
+      onZoomOut;
   const ViewerToolbar({
     super.key,
     required this.fileName,
@@ -25,116 +29,139 @@ class ViewerToolbar extends StatelessWidget {
     required this.onInfo,
     required this.onZoomIn,
     required this.onZoomOut,
+    this.onPrint,
+    this.onExport,
+    this.onFullscreen,
+    this.onViewMode,
+    this.onManageAnnotations,
+    this.onOpen,
   });
 
   @override
-  Widget build(BuildContext context) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
-          decoration: BoxDecoration(
-            color: CosmonetColors.bgElevated.withValues(alpha: 0.85),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.4),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+  Widget build(BuildContext context) => Material(
+    color: CosmonetColors.bgSecondary,
+    child: SafeArea(
+      bottom: false,
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: CosmonetColors.divider)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 700;
+            final actions = <String, (String, IconData, VoidCallback)>{
+              'zoomOut': ('Riduci zoom', Icons.remove, onZoomOut),
+              'zoomIn': ('Aumenta zoom', Icons.add, onZoomIn),
+              'bookmark': (
+                'Aggiungi segnalibro',
+                Icons.bookmark_add_outlined,
+                onBookmark,
               ),
-            ],
-            border: const Border(bottom: BorderSide(color: CosmonetColors.divider, width: 0.5)),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: SizedBox(
-              height: 56,
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back, color: CosmonetColors.textPrimary),
-                    onPressed: onBack,
-                    tooltip: 'Indietro',
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          fileName,
-                          style: CosmonetTextStyles.bodyLarge.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: CosmonetColors.textPrimary,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+              'annotations': ('Annotazioni', Icons.edit_note, onAnnotations),
+              'outline': (
+                'Indice del documento',
+                Icons.format_list_bulleted,
+                onOutline,
+              ),
+              'info': ('Informazioni sul PDF', Icons.info_outline, onInfo),
+              if (onOpen != null)
+                'open': ('Apri un PDF', Icons.folder_open, onOpen!),
+              if (onManageAnnotations != null)
+                'marks': (
+                  'Annotazioni salvate',
+                  Icons.notes,
+                  onManageAnnotations!,
+                ),
+              if (onViewMode != null)
+                'layout': (
+                  'Modalità di lettura',
+                  Icons.view_agenda_outlined,
+                  onViewMode!,
+                ),
+              if (onPrint != null)
+                'print': ('Stampa', Icons.print_outlined, onPrint!),
+              if (onExport != null)
+                'export': ('Salva copia PDF', Icons.save_alt, onExport!),
+              if (onFullscreen != null)
+                'fullscreen': (
+                  'Schermo intero',
+                  Icons.fullscreen,
+                  onFullscreen!,
+                ),
+            };
+            return Row(
+              children: [
+                IconButton(
+                  onPressed: onBack,
+                  tooltip: 'Torna alla biblioteca',
+                  icon: const Icon(Icons.arrow_back),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Tooltip(
+                    message: fileName,
+                    child: Text(
+                      fileName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: CosmonetTextStyles.bodyLarge.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
+                ),
+                if (!compact) ...[
                   IconButton(
-                    icon: const Icon(Icons.zoom_out_rounded, color: CosmonetColors.textSecondary),
                     onPressed: onZoomOut,
-                    tooltip: 'Zoom Out',
+                    tooltip: 'Riduci zoom',
+                    icon: const Icon(Icons.remove),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.zoom_in_rounded, color: CosmonetColors.textSecondary),
                     onPressed: onZoomIn,
-                    tooltip: 'Zoom In',
+                    tooltip: 'Aumenta zoom',
+                    icon: const Icon(Icons.add),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 12),
                   IconButton(
-                    icon: const Icon(Icons.search_rounded, color: CosmonetColors.textSecondary),
-                    onPressed: onSearch,
-                    tooltip: 'Cerca',
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.bookmark_add_outlined, color: CosmonetColors.textSecondary),
                     onPressed: onBookmark,
                     tooltip: 'Aggiungi segnalibro',
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.edit_note_rounded, color: CosmonetColors.textSecondary),
-                    onPressed: onAnnotations,
-                    tooltip: 'Annotazioni',
-                  ),
-                  PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_vert, color: CosmonetColors.textSecondary),
-                    color: CosmonetColors.bgElevated,
-                    onSelected: (value) {
-                      if (value == 'outline') onOutline();
-                      if (value == 'info') onInfo();
-                    },
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(
-                        value: 'outline',
-                        child: Row(
-                          children: [
-                            Icon(Icons.list_rounded, color: CosmonetColors.textSecondary, size: 20),
-                            SizedBox(width: 12),
-                            Text('Indice', style: TextStyle(color: CosmonetColors.textPrimary)),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'info',
-                        child: Row(
-                          children: [
-                            Icon(Icons.info_outline_rounded, color: CosmonetColors.textSecondary, size: 20),
-                            SizedBox(width: 12),
-                            Text('Informazioni', style: TextStyle(color: CosmonetColors.textPrimary)),
-                          ],
-                        ),
-                      ),
-                    ],
+                    icon: const Icon(Icons.bookmark_add_outlined),
                   ),
                 ],
-              ),
-            ),
-          ),
+                IconButton(
+                  onPressed: onSearch,
+                  tooltip: 'Cerca nel PDF',
+                  icon: const Icon(Icons.search),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Altri strumenti',
+                  onSelected: (key) => actions[key]!.$3(),
+                  itemBuilder: (_) => actions.entries
+                      .where(
+                        (e) =>
+                            compact ||
+                            !['zoomOut', 'zoomIn', 'bookmark'].contains(e.key),
+                      )
+                      .map(
+                        (e) => PopupMenuItem(
+                          value: e.key,
+                          child: Row(
+                            children: [
+                              Icon(e.value.$2, size: 20),
+                              const SizedBox(width: 12),
+                              Flexible(child: Text(e.value.$1)),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            );
+          },
         ),
       ),
-    );
-  }
+    ),
+  );
 }

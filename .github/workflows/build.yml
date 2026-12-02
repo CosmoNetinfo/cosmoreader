@@ -35,8 +35,8 @@ jobs:
       - name: Install dipendenze
         run: flutter pub get
 
-      - name: Analisi statica (opzionale, non blocca)
-        run: flutter analyze --no-fatal-infos || true
+      - name: Analisi statica
+        run: flutter analyze
 
       - name: Build APK release (senza firma — per sideload e test)
         run: |
@@ -58,7 +58,7 @@ jobs:
       - name: Checkout codice
         uses: actions/checkout@v4
 
-      - name: Setup Flutter 3.24.0
+      - name: Setup Flutter 3.41.7
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.41.7'
@@ -71,10 +71,10 @@ jobs:
       - name: Abilita supporto Windows desktop
         run: flutter config --enable-windows-desktop
 
-      - name: Rigenera progetto Windows da zero
+      - name: Verifica codice e funzioni del lettore
         run: |
-          Remove-Item -Recurse -Force windows
-          flutter create --platforms=windows --project-name cosmonet_reader .
+          flutter analyze
+          flutter test --reporter expanded
 
       - name: Genera icona personalizzata
         run: dart run flutter_launcher_icons
@@ -92,7 +92,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer
-          path: Output\*.exe
+          path: Output\CosmoNetReader_*_Setup.exe
           retention-days: 7
 
   # ─── CREA RELEASE SU GITHUB ─────────────────────────────────────
@@ -102,6 +102,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Checkout note di rilascio
+        uses: actions/checkout@v4
+
       - name: Download APK
         uses: actions/download-artifact@v4
         with:
@@ -114,27 +117,26 @@ jobs:
           name: windows-installer
           path: artifacts/windows
 
+      - name: Calcola checksum dei pacchetti
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          files = sorted(Path('artifacts').rglob('*.apk')) + sorted(Path('artifacts').rglob('*.exe'))
+          if len(files) != 4:
+              raise SystemExit(f'Attesi tre APK e un installer, trovati {len(files)} pacchetti')
+          Path('artifacts/SHA256SUMS.txt').write_text(''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in files))
+          PY
+
       - name: Crea Release su GitHub
         uses: softprops/action-gh-release@v2
         with:
           name: "CosmoNet Reader ${{ github.ref_name }}"
-          body: |
-            ## CosmoNet Reader ${{ github.ref_name }}
-
-            Lettore PDF professionale senza pubblicità — by [cosmonet.info](https://www.cosmonet.info)
-
-            ### Download
-            - **Android (APK):** Scarica `app-arm64-v8a-release.apk` per dispositivi moderni
-            - **Windows:** Scarica `CosmoNetReader_*_Setup.exe` per installazione guidata
-
-            ### Installazione Android
-            1. Abilita *Origini sconosciute* in Impostazioni → Sicurezza
-            2. Apri l'APK e installa
-
-            ### Note versione
-            Vedi CHANGELOG.md per i dettagli delle modifiche.
+          body_path: RELEASE_NOTES.md
           draft: false
           prerelease: false
+          fail_on_unmatched_files: true
           files: |
             artifacts/android/*.apk
             artifacts/windows/*.exe
+            artifacts/SHA256SUMS.txt

@@ -2,12 +2,12 @@
 
 [Setup]
 AppName=CosmoNet Reader
-AppVersion=2.0.2
+AppVersion=2.1.0
 AppPublisher=CosmoNet.info
 AppPublisherURL=https://www.cosmonet.info
 DefaultDirName={autopf}\CosmoNet Reader
 DefaultGroupName=CosmoNet Reader
-OutputBaseFilename=CosmoNetReader_2.0.2_Setup
+OutputBaseFilename=CosmoNetReader_2.1.0_Setup
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 Compression=lzma2

@@ -13,7 +13,7 @@ class AppTheme {
         secondary: CosmonetColors.accentPurple,
         surface: CosmonetColors.bgSecondary,
         error: CosmonetColors.error,
-        onPrimary: Colors.white,
+        onPrimary: CosmonetColors.onAccent,
         onSecondary: Colors.white,
         onSurface: CosmonetColors.textPrimary,
         onError: Colors.white,
@@ -26,10 +26,39 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: CosmonetColors.bgSecondary,
-        elevation: 2,
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: CosmonetColors.divider),
         ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: CosmonetColors.accentBlue,
+          foregroundColor: CosmonetColors.onAccent,
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              foregroundColor: CosmonetColors.textSecondary)),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: CosmonetColors.bgSecondary,
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: CosmonetColors.divider)),
+        enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: CosmonetColors.divider)),
+        focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide:
+                const BorderSide(color: CosmonetColors.accentBlue, width: 2)),
       ),
       dividerTheme: const DividerThemeData(
         color: CosmonetColors.divider,

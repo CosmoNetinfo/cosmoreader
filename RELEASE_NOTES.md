@@ -1,30 +1,33 @@
-# CosmoNet Reader - Release v1.0.0 🚀
+# CosmoNet Reader 2.1.0
 
-Siamo felici di annunciare la prima release stabile di **CosmoNet Reader** (v1.0.0)!
-Un lettore PDF open source veloce, leggero e completamente senza pubblicità, pronto per Windows e Android.
+La biblioteca e il lettore hanno una nuova interfaccia adattabile a telefono e desktop, con palette grafite e ciano, filtro dei documenti recenti e avanzamento di lettura visibile.
 
-## ✨ Funzionalità principali della v1.0.0
-- 📄 **Lettura fluida**: Apri e leggi agevolmente qualsiasi PDF dal tuo dispositivo.
-- 🕐 **Cronologia intelligente**: Accesso rapido agli ultimi 20 file recenti, con possibilità di rimozione veloce tramite swipe.
-- 📖 **Navigazione comoda**: Muoviti tra le pagine con le frecce, la barra di avanzamento, o usa la funzione "Vai a pagina" toccando il contatore.
-- 🔍 **Pinch-to-zoom accurato**: Ingrandisci e rimpicciolisci le pagine con i gesti nativi.
-- 🌙 **Tema scuro nativo**: Interfaccia ottimizzata in modalità Dark con l'elegante branding CosmoNet.
-- 📤 **Integrazione Android**: Apri i PDF direttamente da altre applicazioni usando la voce "Apri con...".
+## Nuove funzioni
 
-## 📦 Asset da scaricare
-Qui sotto troverai i file di installazione. Scegli quello corretto per il tuo dispositivo:
+- Ricerca del testo nei PDF, con evidenziazione e navigazione tra i risultati.
+- Evidenziatore per aree, disegno libero e note modificabili salvate sul dispositivo.
+- Elenco delle annotazioni per raggiungerle, modificare le note o eliminare i segni.
+- Esportazione di una copia PDF con le annotazioni visibili e stampa del documento.
+- Pagina singola orizzontale, scorrimento continuo e doppia pagina.
+- Schermo intero con F11, apertura file e stampa da tastiera, ripristino dello zoom.
+- Trascinamento dei PDF nella biblioteca su Windows.
+- Opzione per mantenere lo schermo acceso durante la lettura in primo piano.
 
-### 🪟 Windows
-Scarica il file di installazione per Windows (es. `CosmoNet_Reader_Installer.exe`).
-Basta fare doppio clic sull'eseguibile e seguire la procedura guidata per avere l'app pronta all'uso!
+## Correzioni
 
-### 📱 Android
-Sono disponibili diversi file APK a seconda dell'architettura del tuo dispositivo. Per la maggior parte dei telefoni e tablet recenti, il primo è quello corretto:
-- **`app-arm64-v8a-release.apk`**: Per la maggior parte dei dispositivi Android moderni (Consigliato).
-- **`app-armeabi-v7a-release.apk`**: Per dispositivi Android meno recenti.
-- **`app-x86_64-release.apk`**: Per emulatori o dispositivi specifici (x86_64).
+- Preferenze di ripresa e limite dei recenti applicati realmente al lettore.
+- Gestione della barra delle pagine prima che il PDF sia pronto.
+- Comandi e strumenti adatti anche a schermi stretti e testo ingrandito.
+- Ripristino delle regole standard di compilazione e confezionamento Windows.
+- README riscritto con schermate e istruzioni aggiornate.
 
-> **Nota per l'installazione Android (Sideload)**: Per installare l'APK, assicurati di aver abilitato l'impostazione "Origini sconosciute" in Impostazioni → Sicurezza del tuo telefono.
+## Da sapere
 
----
-Sviluppato con ♥️ da [cosmonet.info](https://www.cosmonet.info) | Rilasciato con Licenza MIT
+La ricerca richiede un PDF con testo: non include OCR. Le annotazioni rimangono nel database locale associato al percorso del file. La copia esportata con annotazioni contiene pagine convertite in immagini: il testo non è selezionabile e i moduli e i collegamenti non sono interattivi. Il PDF originale rimane intatto.
+
+## Download
+
+- Android: `app-arm64-v8a-release.apk` per la maggior parte dei dispositivi recenti; disponibili anche ARMv7 e x86_64.
+- Windows 64 bit: `CosmoNetReader_2.1.0_Setup.exe`.
+
+Gli APK sono distribuiti per installazione diretta e usano la configurazione di firma del progetto. Per aggiornare un’installazione precedente serve una firma compatibile; se il sistema rifiuta l’aggiornamento, conserva i documenti e i dati locali prima di decidere come procedere.
