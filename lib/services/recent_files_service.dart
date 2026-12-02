@@ -4,7 +4,6 @@ import '../models/recent_file.dart';
 
 class RecentFilesService {
   static const String _key = 'recent_files';
-  static const int _maxFiles = 30;
 
   Future<List<RecentFile>> getRecentFiles() async {
     final prefs = await SharedPreferences.getInstance();
@@ -21,23 +20,26 @@ class RecentFilesService {
 
     // Remove if already exists to move to top
     files.removeWhere((e) => e.path == file.path);
-    
+
     // Add to top
     files.insert(0, file);
 
     // Trim list
-    if (files.length > _maxFiles) {
-      files = files.sublist(0, _maxFiles);
+    final maxFiles = (prefs.getInt('pref_max_recent') ?? 30).clamp(5, 50);
+    if (files.length > maxFiles) {
+      files = files.sublist(0, maxFiles);
     }
 
-    await prefs.setString(_key, jsonEncode(files.map((e) => e.toJson()).toList()));
+    await prefs.setString(
+        _key, jsonEncode(files.map((e) => e.toJson()).toList()));
   }
 
   Future<void> removeFile(String path) async {
     final prefs = await SharedPreferences.getInstance();
     List<RecentFile> files = await getRecentFiles();
     files.removeWhere((e) => e.path == path);
-    await prefs.setString(_key, jsonEncode(files.map((e) => e.toJson()).toList()));
+    await prefs.setString(
+        _key, jsonEncode(files.map((e) => e.toJson()).toList()));
   }
 
   Future<void> clearHistory() async {

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/recent_file.dart';
 import '../models/bookmark.dart';
 import '../models/annotation.dart';
@@ -39,7 +40,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   final BookmarkService _bookmarkService = BookmarkService();
   final SearchService _searchService = SearchService();
   // final AnnotationService _annotationService = AnnotationService();
-  
+
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   bool _showUI = true;
@@ -66,6 +67,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   }
 
   void _onDocumentLoaded(PdfDocument document) async {
+    if (!mounted) return;
     setState(() {
       _document = document;
       _totalPages = document.pages.length;
@@ -73,9 +75,9 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
 
     // Check for resume
     final lastPage = await _readingStateService.getLastPage(widget.filePath);
-    if (lastPage != null && lastPage > 1 && mounted) {
-      _showResumeDialog(lastPage);
-    }
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted || _totalPages == 0) return;
+    final resumePage = (lastPage ?? 1).clamp(1, _totalPages);
 
     // Add to recent
     final file = File(widget.filePath);
@@ -87,6 +89,14 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       lastOpened: DateTime.now(),
       fileSize: file.lengthSync() / (1024 * 1024),
     ));
+    if (!mounted) return;
+    if (resumePage > 1 && (prefs.getBool('pref_auto_resume') ?? true)) {
+      if (prefs.getBool('pref_show_resume_dialog') ?? true) {
+        _showResumeDialog(resumePage);
+      } else {
+        _pdfController.goToPage(pageNumber: resumePage);
+      }
+    }
   }
 
   void _showResumeDialog(int page) {
@@ -94,20 +104,23 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: CosmonetColors.bgElevated,
-        title: const Text('Riprendi lettura', style: TextStyle(color: Colors.white)),
-        content: Text('Vuoi riprendere da pagina $page?', style: const TextStyle(color: Colors.white70)),
+        title: const Text('Riprendi lettura'),
+        content: Text('Vuoi riprendere da pagina $page?',
+            style: const TextStyle(color: Colors.white70)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('No'),
+            child: const Text('Dall’inizio'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: CosmonetColors.accentBlue),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: CosmonetColors.accentBlue,
+                foregroundColor: CosmonetColors.onAccent),
             onPressed: () {
               _pdfController.goToPage(pageNumber: page);
               Navigator.pop(context);
             },
-            child: const Text('Sì', style: TextStyle(color: Colors.white)),
+            child: const Text('Riprendi'),
           ),
         ],
       ),
@@ -140,7 +153,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   Future<void> _updateProgress(int page) async {
     setState(() => _currentPage = page);
     await _readingStateService.saveLastPage(widget.filePath, page);
-    
+
     // Update recent file entry
     final files = await _recentFilesService.getRecentFiles();
     final index = files.indexWhere((e) => e.path == widget.filePath);
@@ -163,7 +176,8 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       setState(() => _searchResults = []);
       return;
     }
-    final results = await _searchService.searchInDocument(widget.filePath, query);
+    final results =
+        await _searchService.searchInDocument(widget.filePath, query);
     setState(() {
       _searchResults = results;
       _currentSearchMatchIndex = results.isNotEmpty ? 0 : -1;
@@ -219,201 +233,263 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   @override
   Widget build(BuildContext context) {
     return Shortcuts(
-      shortcuts: readerShortcuts,
-      child: Actions(
-        actions: {
-          NextPageIntent: CallbackAction<NextPageIntent>(onInvoke: (intent) { if (_currentPage < _totalPages) _pdfController.goToPage(pageNumber: _currentPage + 1); return null; }),
-          PrevPageIntent: CallbackAction<PrevPageIntent>(onInvoke: (intent) { if (_currentPage > 1) _pdfController.goToPage(pageNumber: _currentPage - 1); return null; }),
-          FirstPageIntent: CallbackAction<FirstPageIntent>(onInvoke: (intent) { _pdfController.goToPage(pageNumber: 1); return null; }),
-          LastPageIntent: CallbackAction<LastPageIntent>(onInvoke: (intent) { _pdfController.goToPage(pageNumber: _totalPages); return null; }),
-          SearchIntent: CallbackAction<SearchIntent>(onInvoke: (intent) { setState(() { _isSearchActive = true; _showUI = false; }); return null; }),
-          EscapeIntent: CallbackAction<EscapeIntent>(onInvoke: (intent) { setState(() { _isSearchActive = false; _showUI = true; }); return null; }),
-          BookmarkIntent: CallbackAction<BookmarkIntent>(onInvoke: (intent) { _addBookmark(); return null; }),
-          ZoomInIntent: CallbackAction<ZoomInIntent>(onInvoke: (intent) { _pdfController.zoomUp(); return null; }),
-          ZoomOutIntent: CallbackAction<ZoomOutIntent>(onInvoke: (intent) { _pdfController.zoomDown(); return null; }),
-        },
-        child: Focus(
-          autofocus: true,
-          child: Scaffold(
-            key: _scaffoldKey,
-      backgroundColor: Colors.black,
-      drawer: Drawer(
-        child: DocumentOutline(
-          document: _document,
-          onPageSelected: (page) => _pdfController.goToPage(pageNumber: page),
-        ),
-      ),
-      endDrawer: ThumbnailDrawer(
-        filePath: widget.filePath,
-        document: _document,
-        currentPage: _currentPage,
-        onPageSelected: (page) => _pdfController.goToPage(pageNumber: page),
-      ),
-      body: Stack(
-        children: [
-          // PDF Viewer
-          GestureDetector(
-            onTap: _toggleUI,
-            child: PdfViewer.file(
-              widget.filePath,
-              controller: _pdfController,
-              params: PdfViewerParams(
-                backgroundColor: Colors.black,
-                maxScale: 5.0,
-                onDocumentChanged: (document) { if (document != null) _onDocumentLoaded(document); },
-                onPageChanged: (page) {
-                  if (page != null) _updateProgress(page);
-                },
-                loadingBannerBuilder: (context, bytesDownloaded, totalBytes) {
-                  return const Center(child: CircularProgressIndicator(color: CosmonetColors.accentBlue));
-                },
-                errorBannerBuilder: (context, error, stackTrace, documentRef) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.error_outline, color: Colors.red, size: 48),
-                        const SizedBox(height: 16),
-                        Text('Impossibile aprire il documento', style: CosmonetTextStyles.titleMedium),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-
-          // Search Bar Overlay
-          if (_isSearchActive)
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 10,
-              left: 0,
-              right: 0,
-              child: SearchBarOverlay(
-                onSearch: _startSearch,
-                onClose: () => setState(() {
-                  _isSearchActive = false;
-                  _searchResults = [];
-                  _showUI = true;
-                }),
-                onNext: () {
-                  if (_searchResults.isNotEmpty) {
-                    setState(() {
-                      _currentSearchMatchIndex = (_currentSearchMatchIndex + 1) % _searchResults.length;
-                    });
-                    _goToSearchMatch(_currentSearchMatchIndex);
-                  }
-                },
-                onPrevious: () {
-                  if (_searchResults.isNotEmpty) {
-                    setState(() {
-                      _currentSearchMatchIndex = (_currentSearchMatchIndex - 1 + _searchResults.length) % _searchResults.length;
-                    });
-                    _goToSearchMatch(_currentSearchMatchIndex);
-                  }
-                },
-                currentMatch: _currentSearchMatchIndex + 1,
-                totalMatches: _searchResults.length,
-              ),
-            ),
-
-          // Annotation Toolbar
-          if (_isAnnotationMode)
-            Positioned(
-              bottom: 100,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: AnnotationToolbar(
-                  activeType: _activeAnnotationType,
-                  activeColor: _activeAnnotationColor,
-                  onTypeSelected: (type) => setState(() => _activeAnnotationType = type),
-                  onColorSelected: (color) => setState(() => _activeAnnotationColor = color),
-                  onClose: () => setState(() {
-                    _isAnnotationMode = false;
-                    _showUI = true;
-                  }),
-                ),
-              ),
-            ),
-
-          // Toolbar
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOutCubic,
-            top: (_showUI && !_isSearchActive) ? 0 : -120,
-            left: 0,
-            right: 0,
-            child: ViewerToolbar(
-              fileName: p.basename(widget.filePath),
-              onBack: () => Navigator.pop(context),
-              onSearch: () => setState(() {
-                _isSearchActive = true;
-                _showUI = false;
-              }),
-              onBookmark: _addBookmark,
-              onAnnotations: () => setState(() {
-                _isAnnotationMode = true;
-                _showUI = false;
-              }),
-              onOutline: () => _scaffoldKey.currentState?.openDrawer(),
-              onInfo: () {
-                if (_document != null) {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    backgroundColor: Colors.transparent,
-                    builder: (context) => DocumentInfoSheet(
-                      document: _document!,
-                      filePath: widget.filePath,
-                      fileSize: '${(File(widget.filePath).lengthSync() / (1024 * 1024)).toStringAsFixed(2)} MB',
-                    ),
-                  );
+        shortcuts: readerShortcuts,
+        child: Actions(
+            actions: {
+              NextPageIntent:
+                  CallbackAction<NextPageIntent>(onInvoke: (intent) {
+                if (_currentPage < _totalPages) {
+                  _pdfController.goToPage(pageNumber: _currentPage + 1);
                 }
-              },
-              onZoomIn: () => _pdfController.zoomUp(),
-              onZoomOut: () => _pdfController.zoomDown(),
-            ),
-          ),
-
-          // Bottom Bar
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOutCubic,
-            bottom: (_showUI && !_isAnnotationMode) ? 0 : -120,
-            left: 0,
-            right: 0,
-            child: ViewerBottomBar(
-              currentPage: _currentPage,
-              totalPages: _totalPages,
-              onPageChanged: (page) {
-                _pdfController.goToPage(pageNumber: page);
-                _startHideTimer();
-              },
-              onThumbnails: () => _scaffoldKey.currentState?.openEndDrawer(),
-              onBookmarksList: () {
-                showModalBottomSheet(
-                  context: context,
-                  isScrollControlled: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (context) => DraggableScrollableSheet(
-                    initialChildSize: 0.6,
-                    maxChildSize: 0.9,
-                    builder: (context, scrollController) => BookmarksPanel(
-                      filePath: widget.filePath,
-                      currentPage: _currentPage,
-                      onPageSelected: (page) {
-                        _pdfController.goToPage(pageNumber: page);
-                        Navigator.pop(context);
-                      },
+                return null;
+              }),
+              PrevPageIntent:
+                  CallbackAction<PrevPageIntent>(onInvoke: (intent) {
+                if (_currentPage > 1) {
+                  _pdfController.goToPage(pageNumber: _currentPage - 1);
+                }
+                return null;
+              }),
+              FirstPageIntent:
+                  CallbackAction<FirstPageIntent>(onInvoke: (intent) {
+                _pdfController.goToPage(pageNumber: 1);
+                return null;
+              }),
+              LastPageIntent:
+                  CallbackAction<LastPageIntent>(onInvoke: (intent) {
+                _pdfController.goToPage(pageNumber: _totalPages);
+                return null;
+              }),
+              SearchIntent: CallbackAction<SearchIntent>(onInvoke: (intent) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('La ricerca nel PDF è ancora in sviluppo.')));
+                return null;
+              }),
+              EscapeIntent: CallbackAction<EscapeIntent>(onInvoke: (intent) {
+                setState(() {
+                  _isSearchActive = false;
+                  _showUI = true;
+                });
+                return null;
+              }),
+              BookmarkIntent:
+                  CallbackAction<BookmarkIntent>(onInvoke: (intent) {
+                _addBookmark();
+                return null;
+              }),
+              ZoomInIntent: CallbackAction<ZoomInIntent>(onInvoke: (intent) {
+                _pdfController.zoomUp();
+                return null;
+              }),
+              ZoomOutIntent: CallbackAction<ZoomOutIntent>(onInvoke: (intent) {
+                _pdfController.zoomDown();
+                return null;
+              }),
+            },
+            child: Focus(
+                autofocus: true,
+                child: Scaffold(
+                  key: _scaffoldKey,
+                  backgroundColor: CosmonetColors.bgPrimary,
+                  drawer: Drawer(
+                    child: DocumentOutline(
+                      document: _document,
+                      onPageSelected: (page) =>
+                          _pdfController.goToPage(pageNumber: page),
                     ),
                   ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    ))));
+                  endDrawer: ThumbnailDrawer(
+                    filePath: widget.filePath,
+                    document: _document,
+                    currentPage: _currentPage,
+                    onPageSelected: (page) =>
+                        _pdfController.goToPage(pageNumber: page),
+                  ),
+                  body: Stack(
+                    children: [
+                      // PDF Viewer
+                      GestureDetector(
+                        onTap: _toggleUI,
+                        child: PdfViewer.file(
+                          widget.filePath,
+                          controller: _pdfController,
+                          params: PdfViewerParams(
+                            backgroundColor: CosmonetColors.bgPrimary,
+                            maxScale: 5.0,
+                            onDocumentChanged: (document) {
+                              if (document != null) _onDocumentLoaded(document);
+                            },
+                            onPageChanged: (page) {
+                              if (page != null) _updateProgress(page);
+                            },
+                            loadingBannerBuilder:
+                                (context, bytesDownloaded, totalBytes) {
+                              return const Center(
+                                  child: CircularProgressIndicator(
+                                      color: CosmonetColors.accentBlue));
+                            },
+                            errorBannerBuilder:
+                                (context, error, stackTrace, documentRef) {
+                              return Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(Icons.error_outline,
+                                        color: Colors.red, size: 48),
+                                    const SizedBox(height: 16),
+                                    Text('Impossibile aprire il documento',
+                                        style: CosmonetTextStyles.titleMedium),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+
+                      // Search Bar Overlay
+                      if (_isSearchActive)
+                        Positioned(
+                          top: MediaQuery.of(context).padding.top + 10,
+                          left: 0,
+                          right: 0,
+                          child: SearchBarOverlay(
+                            onSearch: _startSearch,
+                            onClose: () => setState(() {
+                              _isSearchActive = false;
+                              _searchResults = [];
+                              _showUI = true;
+                            }),
+                            onNext: () {
+                              if (_searchResults.isNotEmpty) {
+                                setState(() {
+                                  _currentSearchMatchIndex =
+                                      (_currentSearchMatchIndex + 1) %
+                                          _searchResults.length;
+                                });
+                                _goToSearchMatch(_currentSearchMatchIndex);
+                              }
+                            },
+                            onPrevious: () {
+                              if (_searchResults.isNotEmpty) {
+                                setState(() {
+                                  _currentSearchMatchIndex =
+                                      (_currentSearchMatchIndex -
+                                              1 +
+                                              _searchResults.length) %
+                                          _searchResults.length;
+                                });
+                                _goToSearchMatch(_currentSearchMatchIndex);
+                              }
+                            },
+                            currentMatch: _currentSearchMatchIndex + 1,
+                            totalMatches: _searchResults.length,
+                          ),
+                        ),
+
+                      // Annotation Toolbar
+                      if (_isAnnotationMode)
+                        Positioned(
+                          bottom: 100,
+                          left: 0,
+                          right: 0,
+                          child: Center(
+                            child: AnnotationToolbar(
+                              activeType: _activeAnnotationType,
+                              activeColor: _activeAnnotationColor,
+                              onTypeSelected: (type) =>
+                                  setState(() => _activeAnnotationType = type),
+                              onColorSelected: (color) => setState(
+                                  () => _activeAnnotationColor = color),
+                              onClose: () => setState(() {
+                                _isAnnotationMode = false;
+                                _showUI = true;
+                              }),
+                            ),
+                          ),
+                        ),
+
+                      // Toolbar
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeOutCubic,
+                        top: (_showUI && !_isSearchActive) ? 0 : -120,
+                        left: 0,
+                        right: 0,
+                        child: ViewerToolbar(
+                          fileName: p.basename(widget.filePath),
+                          onBack: () => Navigator.pop(context),
+                          onSearch: () => setState(() {
+                            _isSearchActive = true;
+                            _showUI = false;
+                          }),
+                          onBookmark: _addBookmark,
+                          onAnnotations: () => setState(() {
+                            _isAnnotationMode = true;
+                            _showUI = false;
+                          }),
+                          onOutline: () =>
+                              _scaffoldKey.currentState?.openDrawer(),
+                          onInfo: () {
+                            if (_document != null) {
+                              showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: Colors.transparent,
+                                builder: (context) => DocumentInfoSheet(
+                                  document: _document!,
+                                  filePath: widget.filePath,
+                                  fileSize:
+                                      '${(File(widget.filePath).lengthSync() / (1024 * 1024)).toStringAsFixed(2)} MB',
+                                ),
+                              );
+                            }
+                          },
+                          onZoomIn: () => _pdfController.zoomUp(),
+                          onZoomOut: () => _pdfController.zoomDown(),
+                        ),
+                      ),
+
+                      // Bottom Bar
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeOutCubic,
+                        bottom: (_showUI && !_isAnnotationMode) ? 0 : -240,
+                        left: 0,
+                        right: 0,
+                        child: ViewerBottomBar(
+                          currentPage: _currentPage,
+                          totalPages: _totalPages,
+                          onPageChanged: (page) {
+                            _pdfController.goToPage(pageNumber: page);
+                            _startHideTimer();
+                          },
+                          onThumbnails: () =>
+                              _scaffoldKey.currentState?.openEndDrawer(),
+                          onBookmarksList: () {
+                            showModalBottomSheet(
+                              context: context,
+                              isScrollControlled: true,
+                              backgroundColor: Colors.transparent,
+                              builder: (context) => DraggableScrollableSheet(
+                                initialChildSize: 0.6,
+                                maxChildSize: 0.9,
+                                builder: (context, scrollController) =>
+                                    BookmarksPanel(
+                                  filePath: widget.filePath,
+                                  currentPage: _currentPage,
+                                  onPageSelected: (page) {
+                                    _pdfController.goToPage(pageNumber: page);
+                                    Navigator.pop(context);
+                                  },
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ))));
   }
 }

@@ -1,525 +1,359 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import '../models/recent_file.dart';
 import '../services/recent_files_service.dart';
 import '../theme/cosmonet_colors.dart';
 import '../theme/text_styles.dart';
 import '../widgets/recent_file_card.dart';
-import '../widgets/empty_state.dart';
 import 'pdf_viewer_screen.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
-
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final RecentFilesService _recentFilesService = RecentFilesService();
-  List<RecentFile> _recentFiles = [];
-  bool _isLoading = true;
+  final _service = RecentFilesService();
+  final _searchController = TextEditingController();
+  List<RecentFile> _files = [];
+  bool _loading = true;
+  String? _error;
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _loadRecentFiles();
-  }
-
-  Future<void> _loadRecentFiles() async {
-    setState(() => _isLoading = true);
-    final files = await _recentFilesService.getRecentFiles();
-    setState(() {
-      _recentFiles = files;
-      _isLoading = false;
-    });
-  }
-
-  Future<void> _pickFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
-    if (result != null && result.files.single.path != null) {
-      _openFile(result.files.single.path!);
-    }
-  }
-
-  void _openFile(String path) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => PdfViewerScreen(filePath: path)),
-    ).then((_) => _loadRecentFiles());
+    _load();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final isDesktop = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
-    return Scaffold(
-      backgroundColor: CosmonetColors.bgPrimary,
-      body: isDesktop ? _buildDesktopLayout() : _buildMobileLayout(),
-    );
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
-  // ─── DESKTOP LAYOUT ─────────────────────────────────────────────────────────
-  Widget _buildDesktopLayout() {
-    return Column(
-      children: [
-        _buildDesktopTitleBar(),
-        Expanded(
-          child: Row(
-            children: [
-              _buildSidebar(),
-              const VerticalDivider(width: 1, color: CosmonetColors.divider),
-              Expanded(child: _buildDesktopMain()),
-            ],
-          ),
-        ),
-      ],
-    );
+  Future<void> _load() async {
+    try {
+      final files = await _service.getRecentFiles();
+      if (!mounted) return;
+      setState(() {
+        _files = files;
+        _loading = false;
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Impossibile caricare i documenti recenti.';
+        });
+      }
+    }
   }
 
-  Widget _buildDesktopTitleBar() {
-    return Container(
-      height: 52,
-      color: CosmonetColors.bgElevated,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        children: [
-          const Icon(Icons.blur_on, color: CosmonetColors.accentCyan, size: 22),
-          const SizedBox(width: 10),
-          Text('CosmoNet Reader', style: CosmonetTextStyles.titleLarge),
-          const Spacer(),
-          _buildTitleBarButton(
-            icon: Icons.settings_outlined,
-            tooltip: 'Impostazioni',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
-          ),
-        ],
-      ),
-    );
+  Future<void> _pickFile() async {
+    try {
+      final result = await FilePicker.platform
+          .pickFiles(type: FileType.custom, allowedExtensions: ['pdf']);
+      if (!mounted) return;
+      final path = result?.files.single.path;
+      if (path != null) await _openFile(path);
+    } catch (_) {
+      if (mounted) {
+        _message('Impossibile aprire il selettore dei file. Riprova.');
+      }
+    }
   }
 
-  Widget _buildTitleBarButton({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onPressed,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(6),
-        child: Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: Icon(icon, color: CosmonetColors.textSecondary, size: 20),
-        ),
-      ),
-    );
+  void _message(String message) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _openFile(String path) async {
+    if (!await File(path).exists()) {
+      if (mounted) {
+        _message(
+            'File non disponibile. Potrebbe essere stato spostato o eliminato.');
+      }
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => PdfViewerScreen(filePath: path)));
+    if (mounted) await _load();
   }
 
-  Widget _buildSidebar() {
-    return Container(
-      width: 220,
-      color: CosmonetColors.bgSecondary,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 24),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'AZIONI',
-              style: CosmonetTextStyles.labelSmall.copyWith(
-                color: CosmonetColors.accentBlue,
-                letterSpacing: 1.2,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildSidebarItem(
-            icon: Icons.folder_open_outlined,
-            label: 'Apri PDF',
-            onTap: _pickFile,
-            highlighted: true,
-          ),
+  Future<void> _settings() async {
+    await Navigator.push(context,
+        MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    if (mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyO, control: true):
+              _pickFile
+        },
+        child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              body: SafeArea(
+                  child: LayoutBuilder(builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 1000;
+                return Row(children: [
+                  if (wide) _sidebar(),
+                  Expanded(
+                      child: Column(children: [
+                    _header(wide),
+                    Expanded(
+                        child:
+                            _library(constraints.maxWidth - (wide ? 232 : 0))),
+                  ])),
+                ]);
+              })),
+            )),
+      );
+
+  Widget _brand() => Row(children: [
+        ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Image.asset('assets/icon.png', width: 36, height: 36)),
+        const SizedBox(width: 12),
+        const Expanded(
+            child: Text('CosmoNet Reader',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis)),
+      ]);
+
+  Widget _sidebar() => Container(
+        width: 232,
+        decoration: const BoxDecoration(
+            color: CosmonetColors.bgSecondary,
+            border: Border(right: BorderSide(color: CosmonetColors.divider))),
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 8),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Divider(color: CosmonetColors.divider, height: 1),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'RECENTI',
-              style: CosmonetTextStyles.labelSmall.copyWith(
-                color: CosmonetColors.accentBlue,
-                letterSpacing: 1.2,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-                : _recentFiles.isEmpty
-                    ? Center(
-                        child: Text(
-                          'Nessun file recente',
-                          style: CosmonetTextStyles.bodyMedium.copyWith(
-                            color: CosmonetColors.textDisabled,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        itemCount: _recentFiles.length,
-                        itemBuilder: (context, index) {
-                          final file = _recentFiles[index];
-                          final name = file.path.split('\\').last.split('/').last;
-                          return _buildSidebarRecentItem(file, name);
-                        },
-                      ),
-          ),
-          const SizedBox(height: 16),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSidebarItem({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    bool highlighted = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Material(
-        color: highlighted ? CosmonetColors.accentBlue.withValues(alpha: 0.15) : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                Icon(icon, color: highlighted ? CosmonetColors.accentBlue : CosmonetColors.textSecondary, size: 18),
-                const SizedBox(width: 10),
-                Text(
-                  label,
-                  style: CosmonetTextStyles.bodyMedium.copyWith(
-                    color: highlighted ? CosmonetColors.accentBlue : CosmonetColors.textPrimary,
-                    fontWeight: highlighted ? FontWeight.w600 : FontWeight.normal,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSidebarRecentItem(RecentFile file, String name) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
-        child: InkWell(
-          onTap: () => _openFile(file.path),
-          borderRadius: BorderRadius.circular(6),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                const Icon(Icons.picture_as_pdf_outlined, color: CosmonetColors.accentCyan, size: 16),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    name.replaceAll('.pdf', '').replaceAll('.PDF', ''),
-                    style: CosmonetTextStyles.bodyMedium.copyWith(color: CosmonetColors.textSecondary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDesktopMain() {
-    return _isLoading
-        ? const Center(child: CircularProgressIndicator(color: CosmonetColors.accentBlue))
-        : _recentFiles.isEmpty
-            ? _buildDesktopEmpty()
-            : _buildDesktopGrid();
-  }
-
-  Widget _buildDesktopEmpty() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+          _brand(),
+          const SizedBox(height: 40),
+          FilledButton.icon(
+              onPressed: _pickFile,
+              icon: const Icon(Icons.add, size: 20),
+              label: const Text('Apri un PDF')),
+          const SizedBox(height: 32),
           Container(
-            width: 480,
-            padding: const EdgeInsets.all(40),
-            decoration: BoxDecoration(
-              color: CosmonetColors.bgSecondary,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: CosmonetColors.accentBlue.withValues(alpha: 0.25),
-                width: 1.5,
-                style: BorderStyle.solid,
-              ),
-            ),
-            child: Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: CosmonetColors.accentBlue.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.upload_file_outlined, size: 56, color: CosmonetColors.accentBlue),
-                ),
-                const SizedBox(height: 24),
-                Text('Trascina un PDF qui', style: CosmonetTextStyles.titleMedium),
-                const SizedBox(height: 8),
-                Text(
-                  'oppure usa il pulsante "Apri PDF" nella barra laterale',
-                  style: CosmonetTextStyles.bodyMedium.copyWith(color: CosmonetColors.textSecondary),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 28),
-                SizedBox(
-                  width: 180,
-                  child: ElevatedButton.icon(
-                    onPressed: _pickFile,
-                    icon: const Icon(Icons.folder_open, size: 18),
-                    label: const Text('Apri PDF'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: CosmonetColors.accentBlue,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                  color: CosmonetColors.accentBlue.withValues(alpha: .10),
+                  borderRadius: BorderRadius.circular(10)),
+              child: const Row(children: [
+                Icon(Icons.library_books_outlined,
+                    color: CosmonetColors.accentCyan, size: 20),
+                SizedBox(width: 12),
+                Expanded(
+                    child: Text('La tua biblioteca',
+                        style: TextStyle(color: CosmonetColors.accentCyan)))
+              ])),
+          const Spacer(),
+          ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.settings_outlined),
+              title: const Text('Impostazioni'),
+              onTap: _settings),
+          const Divider(),
+          const SizedBox(height: 20),
+          const Row(children: [
+            Icon(Icons.lock_outline,
+                size: 16, color: CosmonetColors.textSecondary),
+            SizedBox(width: 8),
+            Expanded(
+                child: Text('I tuoi file, sul tuo dispositivo',
+                    style: TextStyle(
+                        fontSize: 11, color: CosmonetColors.textSecondary)))
+          ]),
+          const SizedBox(height: 8),
+        ]),
+      );
 
-  Widget _buildDesktopGrid() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-          child: Row(
-            children: [
-              Text('File recenti', style: CosmonetTextStyles.titleMedium),
-              const Spacer(),
-              Text(
-                '${_recentFiles.length} documenti',
-                style: CosmonetTextStyles.bodyMedium.copyWith(color: CosmonetColors.textSecondary),
-              ),
+  Widget _header(bool wide) => Container(
+        padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 20, vertical: 14),
+        decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: CosmonetColors.divider))),
+        child: Row(children: [
+          Expanded(
+              child: wide
+                  ? const Text('Biblioteca',
+                      style: TextStyle(fontWeight: FontWeight.w600))
+                  : _brand()),
+          if (wide)
+            const Text('PDF · Senza pubblicità',
+                style: TextStyle(
+                    color: CosmonetColors.textSecondary, fontSize: 12)),
+          if (!wide)
+            IconButton(
+                onPressed: _settings,
+                tooltip: 'Impostazioni',
+                icon: const Icon(Icons.settings_outlined)),
+        ]),
+      );
+
+  Widget _library(double width) {
+    final compact = width < 600;
+    final visible = _files
+        .where((f) => f.name.toLowerCase().contains(_query.toLowerCase()))
+        .toList();
+    return CustomScrollView(slivers: [
+      SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+              compact ? 20 : 40, compact ? 28 : 40, compact ? 20 : 40, 24),
+          sliver: SliverList.list(children: [
+            Text('Il piacere di leggere.',
+                style: CosmonetTextStyles.titleLarge.copyWith(
+                    fontSize: compact ? 30 : 38, letterSpacing: -1.2)),
+            const SizedBox(height: 8),
+            Text('Apri un PDF o riprendi da dove eri rimasto.',
+                style: CosmonetTextStyles.bodyLarge
+                    .copyWith(color: CosmonetColors.textSecondary)),
+            const SizedBox(height: 28),
+            _openPanel(compact),
+            const SizedBox(height: 32),
+            Row(children: [
+              Text('Documenti recenti', style: CosmonetTextStyles.titleMedium),
+              const SizedBox(width: 12),
+              Text('${_files.length}', style: CosmonetTextStyles.labelSmall)
+            ]),
+            if (_files.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              TextField(
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                      hintText: 'Filtra per nome del documento',
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Cancella filtro',
+                              icon: const Icon(Icons.close, size: 20),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              }))),
             ],
-          ),
-        ),
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 260,
-              childAspectRatio: 0.78,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-            ),
-            itemCount: _recentFiles.length,
-            itemBuilder: (context, index) {
-              final file = _recentFiles[index];
-              return _buildDesktopFileCard(file);
-            },
-          ),
-        ),
-      ],
-    );
+          ])),
+      if (_loading)
+        const SliverToBoxAdapter(
+            child: Padding(
+                padding: EdgeInsets.all(48),
+                child: Center(child: CircularProgressIndicator())))
+      else if (_error != null)
+        SliverToBoxAdapter(
+            child: _notice(Icons.error_outline, _error!,
+                'Ricarica la biblioteca per riprovare.',
+                retry: true))
+      else if (_files.isEmpty)
+        SliverToBoxAdapter(
+            child: _notice(
+                Icons.auto_stories_outlined,
+                'La tua prossima lettura parte da qui.',
+                'I PDF che apri compariranno in questa biblioteca.'))
+      else if (visible.isEmpty)
+        SliverToBoxAdapter(
+            child: _notice(Icons.search_off, 'Nessun documento trovato',
+                'Prova con un altro nome o cancella il filtro.'))
+      else
+        SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+                compact ? 20 : 40, 0, compact ? 20 : 40, 32),
+            sliver: SliverLayoutBuilder(builder: (context, constraints) {
+              final columns =
+                  (constraints.crossAxisExtent / 340).floor().clamp(1, 4);
+              // Rows size themselves to their text, including accessibility scaling.
+              return SliverList.builder(
+                  itemCount: (visible.length / columns).ceil(),
+                  itemBuilder: (context, row) => Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: List.generate(columns, (column) {
+                            final index = row * columns + column;
+                            return Expanded(
+                                child: Padding(
+                                    padding: EdgeInsets.only(
+                                        right: column < columns - 1 ? 14 : 0),
+                                    child: index >= visible.length
+                                        ? const SizedBox.shrink()
+                                        : RecentFileCard(
+                                            file: visible[index],
+                                            onTap: () =>
+                                                _openFile(visible[index].path),
+                                            onDelete: () async {
+                                              await _service.removeFile(
+                                                  visible[index].path);
+                                              await _load();
+                                            })));
+                          }))));
+            })),
+    ]);
   }
 
-  Widget _buildDesktopFileCard(RecentFile file) {
-    final name = file.path.split('\\').last.split('/').last;
-    return Material(
-      color: CosmonetColors.bgSecondary,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: () => _openFile(file.path),
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                height: 100,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: CosmonetColors.accentBlue.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Center(
-                  child: Icon(Icons.picture_as_pdf, size: 48, color: CosmonetColors.accentCyan),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                name.replaceAll('.pdf', '').replaceAll('.PDF', ''),
-                style: CosmonetTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Pagina ${file.currentPage}',
-                style: CosmonetTextStyles.bodyMedium.copyWith(color: CosmonetColors.accentBlue),
-              ),
-              const Spacer(),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${file.lastOpened.day.toString().padLeft(2, '0')}/${file.lastOpened.month.toString().padLeft(2, '0')}/${file.lastOpened.year}',
-                      style: CosmonetTextStyles.labelSmall.copyWith(color: CosmonetColors.textDisabled),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () async {
-                      await _recentFilesService.removeFile(file.path);
-                      _loadRecentFiles();
-                    },
-                    borderRadius: BorderRadius.circular(4),
-                    child: const Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Icon(Icons.close, size: 14, color: CosmonetColors.textDisabled),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _openPanel(bool compact) => Container(
+        padding: EdgeInsets.all(compact ? 20 : 28),
+        decoration: BoxDecoration(
+            color: CosmonetColors.bgSecondary,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: CosmonetColors.divider)),
+        child: compact
+            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _openCopy(),
+                const SizedBox(height: 20),
+                SizedBox(width: double.infinity, child: _openButton()),
+              ])
+            : Row(children: [
+                Expanded(child: _openCopy()),
+                const SizedBox(width: 24),
+                _openButton()
+              ]),
+      );
 
-  // ─── MOBILE LAYOUT ──────────────────────────────────────────────────────────
-  Widget _buildMobileLayout() {
-    return Scaffold(
-      backgroundColor: CosmonetColors.bgPrimary,
-      appBar: AppBar(
-        title: Row(
-          children: [
-            const Icon(Icons.blur_on, color: CosmonetColors.accentCyan),
-            const SizedBox(width: 12),
-            Text('CosmoNet Reader', style: CosmonetTextStyles.titleLarge),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
-          ),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 24),
-                  _buildMobilePickerZone(),
-                  const SizedBox(height: 32),
-                  Text(
-                    'File recenti',
-                    style: CosmonetTextStyles.titleMedium.copyWith(
-                      color: CosmonetColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Expanded(
-                    child: _recentFiles.isEmpty
-                        ? EmptyState(onOpenPressed: _pickFile)
-                        : ListView.builder(
-                            itemCount: _recentFiles.length,
-                            itemBuilder: (context, index) {
-                              final file = _recentFiles[index];
-                              return RecentFileCard(
-                                file: file,
-                                onTap: () => _openFile(file.path),
-                                onDelete: () async {
-                                  await _recentFilesService.removeFile(file.path);
-                                  _loadRecentFiles();
-                                },
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
-            ),
-    );
-  }
+  Widget _openCopy() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.folder_open_outlined,
+            size: 28, color: CosmonetColors.accentCyan),
+        const SizedBox(height: 16),
+        Text('Un documento, tutto lo spazio.',
+            style: CosmonetTextStyles.titleMedium),
+        const SizedBox(height: 6),
+        Text('Scegli un PDF dal tuo dispositivo e inizia a leggere.',
+            style: CosmonetTextStyles.bodyMedium),
+      ]);
 
-  Widget _buildMobilePickerZone() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(32),
-      decoration: BoxDecoration(
-        color: CosmonetColors.bgSecondary,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: CosmonetColors.accentBlue.withValues(alpha: 0.3),
-          style: BorderStyle.solid,
-          width: 2,
-        ),
-      ),
-      child: Column(
-        children: [
-          const Icon(Icons.upload_file, size: 48, color: CosmonetColors.accentBlue),
+  Widget _openButton() => FilledButton.icon(
+      onPressed: _pickFile,
+      icon: const Icon(Icons.add, size: 20),
+      label: const Text('Apri un PDF'));
+
+  Widget _notice(IconData icon, String title, String subtitle,
+          {bool retry = false}) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
+        child: Column(children: [
+          Icon(icon, size: 36, color: CosmonetColors.textDisabled),
           const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: _pickFile,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: CosmonetColors.accentBlue,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-            ),
-            child: const Text('Apri PDF'),
-          ),
-        ],
-      ),
-    );
-  }
+          Text(title,
+              style: CosmonetTextStyles.titleMedium,
+              textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          Text(subtitle,
+              style: CosmonetTextStyles.bodyMedium,
+              textAlign: TextAlign.center),
+          if (retry) TextButton(onPressed: _load, child: const Text('Riprova'))
+        ]),
+      );
 }
