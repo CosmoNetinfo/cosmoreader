@@ -2,7 +2,9 @@ import '../models/annotation.dart';
 import 'database_service.dart';
 
 class AnnotationService {
-  final DatabaseService _dbService = DatabaseService();
+  final DatabaseService _dbService;
+  AnnotationService({DatabaseService? databaseService})
+    : _dbService = databaseService ?? DatabaseService();
 
   Future<int> addAnnotation(Annotation annotation) async {
     final db = await _dbService.database;
@@ -22,11 +24,7 @@ class AnnotationService {
 
   Future<void> deleteAnnotation(int id) async {
     final db = await _dbService.database;
-    await db.delete(
-      'annotations',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    await db.delete('annotations', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<void> updateAnnotation(Annotation annotation) async {

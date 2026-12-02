@@ -3,34 +3,45 @@ import 'package:pdfrx/pdfrx.dart';
 class SearchResult {
   final int pageIndex;
   final String text;
-  final List<double> bounds; // [left, top, width, height]
-
+  final PdfRect rect;
   SearchResult({
     required this.pageIndex,
     required this.text,
-    required this.bounds,
+    required this.rect,
   });
 }
 
 class SearchService {
-  Future<List<SearchResult>> searchInDocument(String filePath, String query) async {
-    if (query.isEmpty || query.length < 2) return [];
-
-    final List<SearchResult> results = [];
+  Future<List<SearchResult>> searchInDocument(
+    String filePath,
+    String query, {
+    PdfDocument? document,
+    bool Function()? cancelled,
+  }) async {
+    if (query.trim().isEmpty) return [];
+    final pdf = document ?? await PdfDocument.openFile(filePath);
     try {
-      final document = await PdfDocument.openFile(filePath);
-      
-      // To pass analysis, we use a loop over pages. 
-      // The search logic will be refined during the viewer integration phase 
-      // when we have access to the PdfViewerController if needed.
-      for (int i = 0; i < document.pages.length; i++) {
-        // Placeholder for page-by-page search
+      final results = <SearchResult>[];
+      for (final page in pdf.pages) {
+        if (cancelled?.call() ?? false) return [];
+        final text = await page.loadStructuredText();
+        await for (final match in text.allMatches(
+          query,
+          caseInsensitive: true,
+        )) {
+          if (cancelled?.call() ?? false) return [];
+          results.add(
+            SearchResult(
+              pageIndex: page.pageNumber,
+              text: match.text,
+              rect: match.bounds,
+            ),
+          );
+        }
       }
-      
-      await document.dispose();
-    } catch (e) {
-      // Silently fail
+      return results;
+    } finally {
+      if (document == null) await pdf.dispose();
     }
-    return results;
   }
 }

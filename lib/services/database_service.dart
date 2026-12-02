@@ -7,6 +7,8 @@ class DatabaseService {
   static final DatabaseService _instance = DatabaseService._internal();
   factory DatabaseService() => _instance;
   DatabaseService._internal();
+  DatabaseService.withDatabase(sqflite.Database database)
+    : _database = database;
 
   sqflite.Database? _database;
 
@@ -26,11 +28,7 @@ class DatabaseService {
     final dbPath = await sqflite.getDatabasesPath();
     final path = join(dbPath, 'cosmonet_reader.db');
 
-    return await sqflite.openDatabase(
-      path,
-      version: 1,
-      onCreate: _onCreate,
-    );
+    return await sqflite.openDatabase(path, version: 1, onCreate: _onCreate);
   }
 
   Future<void> _onCreate(sqflite.Database db, int version) async {
